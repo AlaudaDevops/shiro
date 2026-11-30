@@ -20,6 +20,7 @@ package org.apache.shiro.web.mgt;
 
 import org.apache.shiro.codec.Base64;
 import org.apache.shiro.mgt.AbstractRememberMeManager;
+import org.apache.shiro.subject.PrincipalCollection;
 import org.apache.shiro.subject.Subject;
 import org.apache.shiro.subject.SubjectContext;
 import org.apache.shiro.web.servlet.Cookie;
@@ -34,6 +35,8 @@ import org.slf4j.LoggerFactory;
 import javax.servlet.ServletRequest;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+
+import java.time.Instant;
 
 import static org.apache.shiro.session.mgt.DefaultSessionManager.SECURE_COOKIE_DISABLED;
 
@@ -238,6 +241,34 @@ public class CookieRememberMeManager extends AbstractRememberMeManager {
             //no cookie set - new site visitor?
             return null;
         }
+    }
+
+    /**
+     * Rejects a remembered identity that is older than the cookie {@code maxAge}, so that a captured cookie cannot be
+     * replayed after its configured lifetime even if the client ignores the cookie expiry.
+     *
+     * @since 1.13.3-alauda
+     */
+    @Override
+    protected PrincipalCollection checkExpiration(RememberedIdentity identity) {
+        int maxAge = getCookie().getMaxAge();
+
+        // Negative maxAge means no explicit persistence lifetime is configured
+        // (e.g. session cookie semantics), so nothing to enforce here.
+        if (maxAge < 0) {
+            return identity.principals();
+        }
+
+        Instant expiresAt = identity.creationTime().plusSeconds(maxAge);
+        if (now().isAfter(expiresAt)) {
+            if (log.isDebugEnabled()) {
+                log.debug("Remembered identity expired at [{}] based on cookie maxAge [{}] seconds.",
+                        expiresAt, maxAge);
+            }
+            return null;
+        }
+
+        return identity.principals();
     }
 
     /**
