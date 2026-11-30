@@ -30,7 +30,7 @@
     <groupId>org.apache.shiro</groupId>
     <artifactId>shiro-root</artifactId>
     <packaging>pom</packaging>
-    <version>1.13.2-alauda</version>
+    <version>1.13.3-alauda</version>
 
     <name>Apache Shiro</name>
     <url>https://shiro.apache.org/</url>
@@ -330,6 +330,9 @@
                             <exclude>**/spring.factories</exclude>
                             <exclude>**/spring.provides</exclude>
                             <exclude>**/*.iml</exclude>
+                            <!-- AlaudaDevops fork metadata, not part of the Apache Shiro sources -->
+                            <exclude>.catalog/**</exclude>
+                            <exclude>.github/workflows/release.yml</exclude>
                         </excludes>
                     </configuration>
                 </plugin>
@@ -999,10 +1002,24 @@
             </dependency>
             <dependency>
                 <groupId>org.apache.logging.log4j</groupId>
-                <artifactId>log4j-core</artifactId>
+                <artifactId>log4j-core-test</artifactId>
                 <version>${log4j.version}</version>
-                <classifier>tests</classifier>
                 <scope>test</scope>
+                <exclusions>
+                    <!-- keep surefire on the JUnit 4 provider -->
+                    <exclusion>
+                        <groupId>org.junit.jupiter</groupId>
+                        <artifactId>*</artifactId>
+                    </exclusion>
+                    <exclusion>
+                        <groupId>org.junit.platform</groupId>
+                        <artifactId>*</artifactId>
+                    </exclusion>
+                    <exclusion>
+                        <groupId>org.junit-pioneer</groupId>
+                        <artifactId>*</artifactId>
+                    </exclusion>
+                </exclusions>
             </dependency>
 
             <dependency>
@@ -1420,6 +1437,9 @@
                         <exclude>**/spring.factories</exclude>
                         <exclude>**/spring.provides</exclude>
                         <exclude>**/*.iml</exclude>
+                        <!-- AlaudaDevops fork metadata, not part of the Apache Shiro sources -->
+                        <exclude>.catalog/**</exclude>
+                        <exclude>.github/workflows/release.yml</exclude>
                     </excludes>
                 </configuration>
             </plugin>

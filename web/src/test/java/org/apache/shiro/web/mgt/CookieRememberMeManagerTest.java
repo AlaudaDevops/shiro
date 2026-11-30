@@ -23,7 +23,9 @@ import org.apache.shiro.authc.SimpleAuthenticationInfo;
 import org.apache.shiro.authc.UsernamePasswordToken;
 import org.apache.shiro.codec.Base64;
 import org.apache.shiro.crypto.CryptoException;
+import org.apache.shiro.io.SerializationException;
 import org.apache.shiro.subject.PrincipalCollection;
+import org.apache.shiro.subject.SimplePrincipalCollection;
 import org.apache.shiro.web.servlet.ShiroHttpServletRequest;
 import org.apache.shiro.web.servlet.SimpleCookie;
 import org.apache.shiro.web.subject.WebSubject;
@@ -35,6 +37,7 @@ import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.easymock.EasyMock.*;
@@ -46,6 +49,117 @@ import static org.junit.Assert.*;
  * @since 1.0
  */
 public class CookieRememberMeManagerTest {
+
+    private static final String CIPHER_KEY = "kPH+bIxk5D2deZiIxcaaaA==";
+    private static final Instant REMEMBERED_AT = Instant.parse("2021-01-01T00:00:00Z");
+
+    /**
+     * Manager with the test cipher key and a controllable clock.
+     */
+    private static final class FixedClockRememberMeManager extends CookieRememberMeManager {
+        private Instant now = REMEMBERED_AT;
+
+        FixedClockRememberMeManager() {
+            setCipherKey(Base64.decode(CIPHER_KEY));
+        }
+
+        @Override
+        protected Instant now() {
+            return now;
+        }
+
+        String rememberedCookieValue(PrincipalCollection principals) {
+            return Base64.encodeToString(convertPrincipalsToBytes(principals));
+        }
+    }
+
+    private static WebSubjectContext contextWithRememberMeCookie(HttpServletRequest mockRequest, String value) {
+        HttpServletResponse mockResponse = createNiceMock(HttpServletResponse.class);
+        WebSubjectContext context = new DefaultWebSubjectContext();
+        context.setServletRequest(mockRequest);
+        context.setServletResponse(mockResponse);
+        expect(mockRequest.getAttribute(ShiroHttpServletRequest.IDENTITY_REMOVED_KEY)).andReturn(null);
+        expect(mockRequest.getCookies()).andReturn(new Cookie[]{
+                new Cookie(CookieRememberMeManager.DEFAULT_REMEMBER_ME_COOKIE_NAME, value)
+        });
+        replay(mockRequest);
+        return context;
+    }
+
+    @Test
+    public void rememberedIdentityWithinMaxAgeIsAccepted() {
+        FixedClockRememberMeManager mgr = new FixedClockRememberMeManager();
+        mgr.getCookie().setMaxAge(5);
+        String value = mgr.rememberedCookieValue(new SimplePrincipalCollection("user", "test"));
+
+        HttpServletRequest mockRequest = createMock(HttpServletRequest.class);
+        WebSubjectContext context = contextWithRememberMeCookie(mockRequest, value);
+        mgr.now = REMEMBERED_AT.plusSeconds(5);
+        PrincipalCollection collection = mgr.getRememberedPrincipals(context);
+
+        verify(mockRequest);
+        assertNotNull(collection);
+        assertEquals("user", collection.iterator().next());
+    }
+
+    @Test
+    public void ensureRememberMeExpires() {
+        FixedClockRememberMeManager mgr = new FixedClockRememberMeManager();
+        mgr.getCookie().setMaxAge(5);
+        String value = mgr.rememberedCookieValue(new SimplePrincipalCollection("user", "test"));
+
+        HttpServletRequest mockRequest = createMock(HttpServletRequest.class);
+        WebSubjectContext context = contextWithRememberMeCookie(mockRequest, value);
+        mgr.now = REMEMBERED_AT.plusSeconds(6);
+        PrincipalCollection collection = mgr.getRememberedPrincipals(context);
+
+        verify(mockRequest);
+        assertNull(collection);
+    }
+
+    @Test
+    public void negativeMaxAgeDisablesServerSideExpiration() {
+        FixedClockRememberMeManager mgr = new FixedClockRememberMeManager();
+        mgr.getCookie().setMaxAge(-1);
+        String value = mgr.rememberedCookieValue(new SimplePrincipalCollection("user", "test"));
+
+        HttpServletRequest mockRequest = createMock(HttpServletRequest.class);
+        WebSubjectContext context = contextWithRememberMeCookie(mockRequest, value);
+        mgr.now = REMEMBERED_AT.plusSeconds(10L * 365 * 24 * 3600);
+
+        assertNotNull(mgr.getRememberedPrincipals(context));
+        verify(mockRequest);
+    }
+
+    @Test
+    public void zeroMaxAgeRejectsImmediately() {
+        FixedClockRememberMeManager mgr = new FixedClockRememberMeManager();
+        mgr.getCookie().setMaxAge(0);
+        String value = mgr.rememberedCookieValue(new SimplePrincipalCollection("user", "test"));
+
+        HttpServletRequest mockRequest = createMock(HttpServletRequest.class);
+        WebSubjectContext context = contextWithRememberMeCookie(mockRequest, value);
+        mgr.now = REMEMBERED_AT.plusSeconds(1);
+        PrincipalCollection collection = mgr.getRememberedPrincipals(context);
+
+        verify(mockRequest);
+        assertNull(collection);
+    }
+
+    // A cookie written before the fix carries no creation time and must not be accepted.
+    @Test(expected = SerializationException.class)
+    public void legacyCookieWithoutCreationTimeIsRejected() {
+        final String legacyUserPCAesBase64 = "0o6DCfePYTjK4q579qzUFEfkeGRvbBOdKHp2y8/nGAltt1Vz8uW0Z8igeO" +
+                "Tq/yBmcw25f3Q0ui/Leg3x0iQZWhw9Bbu0mFHmHsGxEd6mPwtUpSegIjyX5c/kZpqnb7QLdajPWiczX8P" +
+                "Oc2Eku5+8ye1u38Y8uKlklHxcYCPh0pRiDSBxfjPsLaDfOpGbmPjZd4SVg68i/++TvUjqBNJyb+pDix3f" +
+                "PeuPvReWGcE50iovezVZrEfDOAQ0cZYW35ShypMWOmE9yZnb+p8++StDyAUegryyuIa4pjuRzfMh9D+sN" +
+                "F9tm/EnDC1VCer2S/a0AGlWAQiM7jrWt1sNinZcKIrvShaWI21tONJt8WhozNS2H72lk4p92rfLNHeglT" +
+                "xObxIYxLfTI9KiToSe1nYmpQmbBO8x1wWDkWBG//EqRvhgbIfQVqJp12T0fJC1nFuZuVhw/ZanaAZGDk8" +
+                "7aLMiw3T6FBZtWaspgvfH+0TJrTD8Ra386ekNXNN8JW8=";
+        HttpServletRequest mockRequest = createNiceMock(HttpServletRequest.class);
+        WebSubjectContext context = contextWithRememberMeCookie(mockRequest, legacyUserPCAesBase64);
+        new FixedClockRememberMeManager().getRememberedPrincipals(context);
+    }
 
     @Test
     public void onSuccessfulLogin() {
@@ -116,33 +230,11 @@ public class CookieRememberMeManagerTest {
     // SHIRO-69
     @Test
     public void getRememberedPrincipals() {
+        FixedClockRememberMeManager mgr = new FixedClockRememberMeManager();
+        String value = mgr.rememberedCookieValue(new SimplePrincipalCollection("user", "test"));
+
         HttpServletRequest mockRequest = createMock(HttpServletRequest.class);
-        HttpServletResponse mockResponse = createMock(HttpServletResponse.class);
-        WebSubjectContext context = new DefaultWebSubjectContext();
-        context.setServletRequest(mockRequest);
-        context.setServletResponse(mockResponse);
-
-        expect(mockRequest.getAttribute(ShiroHttpServletRequest.IDENTITY_REMOVED_KEY)).andReturn(null);
-
-        //The following base64 string was determined from the log output of the above 'onSuccessfulLogin' test.
-        //This will have to change any time the PrincipalCollection implementation changes:
-        final String userPCAesBase64 = "0o6DCfePYTjK4q579qzUFEfkeGRvbBOdKHp2y8/nGAltt1Vz8uW0Z8igeO" +
-                "Tq/yBmcw25f3Q0ui/Leg3x0iQZWhw9Bbu0mFHmHsGxEd6mPwtUpSegIjyX5c/kZpqnb7QLdajPWiczX8P" +
-                "Oc2Eku5+8ye1u38Y8uKlklHxcYCPh0pRiDSBxfjPsLaDfOpGbmPjZd4SVg68i/++TvUjqBNJyb+pDix3f" +
-                "PeuPvReWGcE50iovezVZrEfDOAQ0cZYW35ShypMWOmE9yZnb+p8++StDyAUegryyuIa4pjuRzfMh9D+sN" +
-                "F9tm/EnDC1VCer2S/a0AGlWAQiM7jrWt1sNinZcKIrvShaWI21tONJt8WhozNS2H72lk4p92rfLNHeglT" +
-                "xObxIYxLfTI9KiToSe1nYmpQmbBO8x1wWDkWBG//EqRvhgbIfQVqJp12T0fJC1nFuZuVhw/ZanaAZGDk8" +
-                "7aLMiw3T6FBZtWaspgvfH+0TJrTD8Ra386ekNXNN8JW8=";
-
-        Cookie[] cookies = new Cookie[]{
-                new Cookie(CookieRememberMeManager.DEFAULT_REMEMBER_ME_COOKIE_NAME, userPCAesBase64)
-        };
-
-        expect(mockRequest.getCookies()).andReturn(cookies);
-        replay(mockRequest);
-
-        CookieRememberMeManager mgr = new CookieRememberMeManager();
-        mgr.setCipherKey( Base64.decode("kPH+bIxk5D2deZiIxcaaaA=="));
+        WebSubjectContext context = contextWithRememberMeCookie(mockRequest, value);
         PrincipalCollection collection = mgr.getRememberedPrincipals(context);
 
         verify(mockRequest);

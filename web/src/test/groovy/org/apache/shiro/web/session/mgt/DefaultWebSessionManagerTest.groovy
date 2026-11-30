@@ -64,9 +64,13 @@ public class DefaultWebSessionManagerTest {
         SimpleSession session = new SimpleSession();
         session.setId("12345");
 
+        // SimpleCookie.saveTo() consults request.isSecure(), so the request must be a replayed mock.
+        HttpServletRequest request = createNiceMock(HttpServletRequest.class);
+        expect(request.isSecure()).andReturn(true).anyTimes();
+        replay(request);
         WebSessionContext wsc = new DefaultWebSessionContext();
-        wsc.setServletRequest(createMock(HttpServletRequest.class));
-        wsc.setServletResponse(createMock(HttpServletResponse.class));
+        wsc.setServletRequest(request);
+        wsc.setServletResponse(createNiceMock(HttpServletResponse.class));
 
         //test that the cookie template is being used:
         expect(cookie.getValue()).andReturn("blah");

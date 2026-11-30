@@ -22,7 +22,7 @@
     <parent>
         <groupId>org.apache.shiro</groupId>
         <artifactId>shiro-root</artifactId>
-        <version>1.13.2-alauda</version>
+        <version>1.13.3-alauda</version>
     </parent>
 
     <modelVersion>4.0.0</modelVersion>
@@ -118,8 +118,7 @@
         </dependency>
         <dependency>
             <groupId>org.apache.logging.log4j</groupId>
-            <artifactId>log4j-core</artifactId>
-            <classifier>tests</classifier>
+            <artifactId>log4j-core-test</artifactId>
             <scope>test</scope>
         </dependency>
 
