@@ -330,6 +330,9 @@
                             <exclude>**/spring.factories</exclude>
                             <exclude>**/spring.provides</exclude>
                             <exclude>**/*.iml</exclude>
+                            <!-- AlaudaDevops fork metadata, not part of the Apache Shiro sources -->
+                            <exclude>.catalog/**</exclude>
+                            <exclude>.github/workflows/release.yml</exclude>
                         </excludes>
                     </configuration>
                 </plugin>
@@ -1434,6 +1437,9 @@
                         <exclude>**/spring.factories</exclude>
                         <exclude>**/spring.provides</exclude>
                         <exclude>**/*.iml</exclude>
+                        <!-- AlaudaDevops fork metadata, not part of the Apache Shiro sources -->
+                        <exclude>.catalog/**</exclude>
+                        <exclude>.github/workflows/release.yml</exclude>
                     </excludes>
                 </configuration>
             </plugin>
