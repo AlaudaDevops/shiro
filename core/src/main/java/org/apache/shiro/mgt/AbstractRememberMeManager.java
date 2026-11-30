@@ -114,11 +114,12 @@ public abstract class AbstractRememberMeManager implements RememberMeManager {
                         new BufferedInputStream(new ByteArrayInputStream(serialized))) {
                     @Override
                     protected Class<?> resolveClass(ObjectStreamClass osc) throws IOException, ClassNotFoundException {
-                        try {
-                            return Class.forName(osc.getName(), false, AbstractRememberMeManager.class.getClassLoader());
-                        } catch (ClassNotFoundException e) {
-                            return super.resolveClass(osc);
+                        // Only RememberedIdentity needs the shiro-core ClassLoader; every other class keeps
+                        // the original resolution order so the set of deserializable classes is unchanged.
+                        if (RememberedIdentity.class.getName().equals(osc.getName())) {
+                            return RememberedIdentity.class;
                         }
+                        return super.resolveClass(osc);
                     }
                 };
                 try {
@@ -126,7 +127,7 @@ public abstract class AbstractRememberMeManager implements RememberMeManager {
                 } finally {
                     ois.close();
                 }
-            } catch (Exception e) {
+            } catch (Exception | LinkageError e) {
                 throw new SerializationException("Unable to deserialize argument byte array.", e);
             }
         }

@@ -128,6 +128,22 @@ public class CookieRememberMeManagerTest {
         mgr.now = REMEMBERED_AT.plusSeconds(10L * 365 * 24 * 3600);
 
         assertNotNull(mgr.getRememberedPrincipals(context));
+        verify(mockRequest);
+    }
+
+    @Test
+    public void zeroMaxAgeRejectsImmediately() {
+        FixedClockRememberMeManager mgr = new FixedClockRememberMeManager();
+        mgr.getCookie().setMaxAge(0);
+        String value = mgr.rememberedCookieValue(new SimplePrincipalCollection("user", "test"));
+
+        HttpServletRequest mockRequest = createMock(HttpServletRequest.class);
+        WebSubjectContext context = contextWithRememberMeCookie(mockRequest, value);
+        mgr.now = REMEMBERED_AT.plusSeconds(1);
+        PrincipalCollection collection = mgr.getRememberedPrincipals(context);
+
+        verify(mockRequest);
+        assertNull(collection);
     }
 
     // A cookie written before the fix carries no creation time and must not be accepted.
